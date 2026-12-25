@@ -255,6 +255,20 @@ function raporSayfa({ baslik, filtre = '', kolonlar, satirlar, toplam, ust = '',
   });
   el.addEventListener('dblclick', (e) => { const tr = e.target.closest('tbody tr'); const s = tr && satirlar[tr.dataset.i]; if (s?.kaynak) kaydiAc(s.kaynak); else if (s?.ac) s.ac(); });
   el.addEventListener('click', (e) => { const tr = e.target.closest('tbody tr'); if (!tr) return; $$('tbody tr.secili', el).forEach((x) => x.classList.remove('secili')); tr.classList.add('secili'); });
+  // Klavye: ↑ ↓ satır seçer, Enter seçili satırın fişini açar
+  let secIndex = -1;
+  const sec = (i) => {
+    const trs = $$('tbody tr', el);
+    if (!trs.length) return;
+    secIndex = Math.max(0, Math.min(trs.length - 1, i));
+    trs.forEach((x, j) => x.classList.toggle('secili', j === secIndex));
+    trs[secIndex].scrollIntoView({ block: 'nearest' });
+  };
+  aktifListe = {
+    kaydir: (yon) => sec((secIndex < 0 && yon > 0 ? -1 : secIndex) + yon),
+    uc: (son) => sec(son ? Infinity : 0),
+    degistir: () => { const s = satirlar[$('tbody tr.secili', el)?.dataset.i]; if (s?.kaynak) kaydiAc(s.kaynak); else s?.ac?.(); },
+  };
   bagla?.(el);
   return el;
 }
@@ -624,9 +638,12 @@ SAYFA.yardim = {
       <div class="bilgi-kutu" style="margin:12px 0">
         <h3>Kısayollar</h3>
         <ul>
-          <li><kbd>Insert</kbd> yeni kayıt · <kbd>Enter</kbd> ya da çift tık: kaydı aç · <kbd>Delete</kbd> sil · <kbd>↑</kbd> <kbd>↓</kbd> satırlar arasında gezin</li>
-          <li>Listede <b>sağ tık</b>: o kayıtla yapılabilecek bütün işlemler</li>
-          <li>Pencerede <kbd>Ctrl</kbd>+<kbd>S</kbd> kaydet · <kbd>Esc</kbd> kapat · seçim kutusunda <kbd>Enter</kbd> listeyi açar</li>
+          <li><b>Program fare olmadan, sadece klavyeyle kullanılabilir.</b></li>
+          <li><b>Menü:</b> <kbd>Alt</kbd>+<kbd>M</kbd> sol menüye geçer · <kbd>↑</kbd> <kbd>↓</kbd> gezin · <kbd>→</kbd> bölümü aç · <kbd>←</kbd> kapat · <kbd>Enter</kbd> sayfayı aç</li>
+          <li><b>Listeler ve raporlar:</b> <kbd>↑</kbd> <kbd>↓</kbd> satır seç · <kbd>PgUp</kbd> <kbd>PgDn</kbd> sayfa sayfa · <kbd>Home</kbd> <kbd>End</kbd> ilk/son kayıt · <kbd>Enter</kbd> kaydı aç · <kbd>Insert</kbd> yeni kayıt · <kbd>Delete</kbd> sil · <kbd>F3</kbd> listede ara</li>
+          <li><b>İşlem menüsü:</b> sağ tık ya da <kbd>Shift</kbd>+<kbd>F10</kbd> · menüde <kbd>↑</kbd> <kbd>↓</kbd> ve <kbd>Enter</kbd></li>
+          <li><b>Sekmeler:</b> <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd> açık sayfalar arasında geçer</li>
+          <li><b>Fiş penceresi:</b> <kbd>Enter</kbd> bir sonraki alana geçer · seçim kutusunda <kbd>Enter</kbd> listeyi açar, listede <kbd>↑</kbd> <kbd>↓</kbd> ile seçip <kbd>Enter</kbd> · fiş satırlarında <kbd>↑</kbd> <kbd>↓</kbd> üst/alt satır · <kbd>Ctrl</kbd>+<kbd>S</kbd> kaydet · <kbd>Esc</kbd> kapat</li>
         </ul>
       </div>
       <div class="bilgi-kutu" style="margin:12px 0">

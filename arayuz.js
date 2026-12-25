@@ -36,8 +36,8 @@ function menuCiz() {
   const yan = $('#yan');
   yan.innerHTML = MENU.map((m) => `
     <div class="modul ${acikModuller.has(m.ad) ? 'acik' : ''}" data-modul="${esc(m.ad)}">
-      <div class="modul-baslik"><span class="ok">▸</span>${esc(m.ad)}</div>
-      <div class="alt">${m.ogeler.map((o) => (o.grup ? `<div class="grup">${esc(o.grup)}</div>` : `<a data-sayfa="${o.a}" class="${o.a === aktifSekme ? 'secili' : ''}">${esc(o.ad)}</a>`)).join('')}</div>
+      <div class="modul-baslik" tabindex="0"><span class="ok">▸</span>${esc(m.ad)}</div>
+      <div class="alt">${m.ogeler.map((o) => (o.grup ? `<div class="grup">${esc(o.grup)}</div>` : `<a data-sayfa="${o.a}" tabindex="0" class="${o.a === aktifSekme ? 'secili' : ''}">${esc(o.ad)}</a>`)).join('')}</div>
     </div>`).join('');
   $$('.modul-baslik', yan).forEach((b) => b.addEventListener('click', () => {
     const m = b.parentElement;
@@ -175,7 +175,11 @@ function listeSayfa(cfg) {
     const b = e.target.closest('button');
     const acilir = e.target.closest('.acilir');
     $$('.acilir.acik', el).forEach((a) => a !== acilir && a.classList.remove('acik'));
-    if (b?.hasAttribute('data-acilir')) return acilir.classList.toggle('acik');
+    if (b?.hasAttribute('data-acilir')) {
+      acilir.classList.toggle('acik');
+      if (acilir.classList.contains('acik')) ilkDugmeyeOdaklan($('.acilir-liste', acilir));
+      return;
+    }
     if (b?.dataset.ekle != null) { acilir?.classList.remove('acik'); return islem.ekle(+b.dataset.ekle); }
     if (b?.dataset.is) return islem[b.dataset.is]();
     if (b?.dataset.ek != null) { const r = secili(); return r && cfg.ekIslemler[b.dataset.ek].fn(r); }
@@ -203,7 +207,14 @@ function listeSayfa(cfg) {
     ];
     sagMenu(e.clientX, e.clientY, ogeler);
   });
+  const acilirListe = $('.acilir-liste', el);
+  if (acilirListe) menuKlavye(acilirListe, () => { acilirListe.parentElement.classList.remove('acik'); $('[data-acilir]', el).focus(); });
   const ara = $('.ara', el);
+  // Arama kutusunda ↓ ile listeye inilir, Enter seçili kaydı açar
+  ara.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); ara.blur(); aktifListe?.kaydir(1); }
+    if (e.key === 'Enter') { e.preventDefault(); ara.blur(); if (d.secili) islem.degistir(); else aktifListe?.kaydir(1); }
+  });
   ara.addEventListener('input', () => {
     d.ara = ara.value;
     ciz();
@@ -219,6 +230,13 @@ function listeSayfa(cfg) {
       const j = Math.min(kayitlar.length - 1, Math.max(0, i + yon));
       if (kayitlar[j]) { d.secili = kayitlar[j].id; guncelle(); $(`tbody tr[data-id="${d.secili}"]`, el)?.scrollIntoView({ block: 'nearest' }); }
     },
+    uc: (son) => { const r = son ? kayitlar[kayitlar.length - 1] : kayitlar[0]; if (r) { d.secili = r.id; guncelle(); $(`tbody tr[data-id="${r.id}"]`, el)?.scrollIntoView({ block: 'nearest' }); } },
+    menu: () => {
+      const tr = $(`tbody tr[data-id="${d.secili}"]`, el) || $('.tablo-kap', el);
+      const k = tr.getBoundingClientRect();
+      tr.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: k.left + 60, clientY: k.top + Math.min(k.height, 28) }));
+    },
+    ara: () => { ara.focus(); ara.select(); },
   };
   setTimeout(guncelle);
   return el;
@@ -238,6 +256,8 @@ function sagMenu(x, y, ogeler) {
     m.remove();
     temiz[b.dataset.i].fn();
   });
+  menuKlavye(m, () => m.remove());
+  ilkDugmeyeOdaklan(m);
   setTimeout(() => document.addEventListener('mousedown', function kapa(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', kapa); } }));
 }
 
@@ -265,13 +285,47 @@ function pencere({ baslik, genis, icerik, kaydet, kaydetAd = 'Kaydet', solBilgi 
   $('[data-vazgec]', perde).addEventListener('click', p.kapat);
   $('[data-kaydet]', perde)?.addEventListener('click', p.kaydet);
   $$('[data-ekd]', perde).forEach((b) => b.addEventListener('click', () => ekDugmeler[b.dataset.ekd].fn(p)));
-  perde.addEventListener('mousedown', (e) => { if (e.target === perde) perde.dataset.disari = '1'; });
+  // Enter: bir sonraki alana geç (fiş satırları ve seçim kutuları kendi tuşlarını yönetir)
+  govde.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const t = e.target;
+    if (!t.matches('input, select') || t.dataset.secim != null || t.closest('table.satirlar') || t.closest('.tablo-kap') || t.classList.contains('ara')) return;
+    e.preventDefault();
+    sonrakiAlan(t);
+  });
   document.body.append(perde);
   PENCERELER.push(p);
   setTimeout(() => ($('[autofocus]', govde) || $('input:not([readonly]):not([type=hidden]), select, textarea', govde))?.focus());
   return p;
 }
 function onayla(mesaj) { return window.confirm(mesaj); }
+// Penceredeki bir sonraki giriş alanına geçer; son alandan sonra "Kaydet" düğmesine gider.
+function sonrakiAlan(el) {
+  const p = el.closest('.pencere');
+  if (!p) return;
+  const alanlar = $$('.pencere-govde input:not([type=hidden]):not([type=file]), .pencere-govde select, .pencere-govde [data-mal]', p).filter((x) => !x.disabled && x.offsetParent !== null && !x.classList.contains('ara'));
+  const i = alanlar.indexOf(el);
+  const sonraki = alanlar[i + 1];
+  if (sonraki) { sonraki.focus(); sonraki.select?.(); } else $('[data-kaydet]', p)?.focus();
+}
+// Açılır listede / sağ tık menüsünde ok tuşlarıyla gezinme
+function menuKlavye(kap, kapat) {
+  const dugmeler = () => $$('button', kap).filter((b) => b.offsetParent !== null);
+  kap.addEventListener('keydown', (e) => {
+    const l = dugmeler();
+    const i = l.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') l[(i + 1) % l.length]?.focus();
+    else if (e.key === 'ArrowUp') l[(i - 1 + l.length) % l.length]?.focus();
+    else if (e.key === 'Home') l[0]?.focus();
+    else if (e.key === 'End') l[l.length - 1]?.focus();
+    else if (e.key === 'Escape') kapat();
+    else if (e.key === 'Enter' && i >= 0) l[i].click();
+    else if (e.key !== 'Tab') return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+}
+const ilkDugmeyeOdaklan = (kap) => setTimeout(() => $$('button', kap).find((b) => b.offsetParent !== null)?.focus());
 
 /* ---------------- seçim listesi (cari, malzeme...) ---------------- */
 function secimListesi({ baslik, kayitlar, kolonlar, sonuc, yeni }) {
@@ -286,6 +340,7 @@ function secimListesi({ baslik, kayitlar, kolonlar, sonuc, yeni }) {
     const l = filtreli();
     secIndex = Math.min(secIndex, Math.max(0, l.length - 1));
     $('tbody', kutu).innerHTML = l.length ? l.map((r, i) => `<tr data-i="${i}" class="${i === secIndex ? 'secili' : ''}" style="cursor:pointer">${kolonlar.map((k) => hucre(k, r)).join('')}</tr>`).join('') : `<tr><td colspan="${kolonlar.length}" class="bos">Kayıt bulunamadı.</td></tr>`;
+    $('tbody tr.secili', kutu)?.scrollIntoView({ block: 'nearest' });
   };
   ciz2();
   const ara = $('input', kutu);
@@ -326,7 +381,13 @@ const secimKutusu = (ad, etiket, deger, gosterim, tam) => alan(etiket, `<div cla
 function secimBagla(kok, ad, ac, sonra) {
   const gizli = $(`input[name="${ad}"]`, kok);
   const goster = $(`input[data-secim="${ad}"]`, kok);
-  const tikla = () => ac((r) => { gizli.value = r.id; goster.value = r.kod ? `${r.kod} · ${r.unvan || r.ad}` : r.unvan || r.ad; sonra?.(r); });
+  const tikla = () => ac((r) => {
+    gizli.value = r.id;
+    goster.value = r.kod ? `${r.kod} · ${r.unvan || r.ad}` : r.unvan || r.ad;
+    sonra?.(r);
+    // seçimden sonra imleç bir sonraki alana geçer (pencere içindeyse)
+    setTimeout(() => { if (goster.isConnected && goster.closest('.pencere')) sonrakiAlan(goster); });
+  });
   $$(`[data-secim="${ad}"]`, kok).forEach((e) => e.addEventListener('click', tikla));
   goster.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'F4') { e.preventDefault(); tikla(); } });
 }
@@ -537,7 +598,9 @@ function satirliForm(cesit, tur, kayit, kayittanSonra) {
     if (!s.miktar) s.miktar = 1;
     if (i === satirlar.length - 1) satirlar.push(bosSatir());
     satirCiz();
-    $(`tr[data-i="${i}"] input[data-k="miktar"]`, tbody)?.select();
+    const mkt = $(`tr[data-i="${i}"] input[data-k="miktar"]`, tbody);
+    mkt?.focus();
+    mkt?.select();
   });
   tbody.addEventListener('click', (e) => {
     const mal = e.target.closest('[data-mal]');
@@ -545,7 +608,42 @@ function satirliForm(cesit, tur, kayit, kayittanSonra) {
     const sil = e.target.closest('[data-sil]');
     if (sil) { satirlar.splice(+sil.dataset.sil, 1); if (!satirlar.length || satirlar[satirlar.length - 1].malzemeId) satirlar.push(bosSatir()); satirCiz(); }
   });
-  tbody.addEventListener('keydown', (e) => { const mal = e.target.closest('[data-mal]'); if (mal && (e.key === 'Enter' || e.key === ' ' || e.key === 'F4')) { e.preventDefault(); malzemeAc(+mal.dataset.mal); } });
+  // Klavye: Enter = sonraki hücre (satır sonunda alt satır), ↑ ↓ = aynı sütunda üst/alt satır,
+  // malzeme hücresinde Enter/F4 = malzeme listesi, Delete = boş olmayan satırı sil.
+  const hucreler = (tr) => $$('[data-mal], input[data-k], select[data-k]', tr);
+  const hucreyeGit = (satir, sutun) => {
+    const tr = $(`tr[data-i="${satir}"]`, tbody);
+    if (!tr) return false;
+    const l = hucreler(tr);
+    const x = l[Math.min(sutun, l.length - 1)];
+    x.focus();
+    x.select?.();
+    return true;
+  };
+  tbody.addEventListener('keydown', (e) => {
+    const tr = e.target.closest('tr[data-i]');
+    if (!tr) return;
+    const satir = +tr.dataset.i;
+    const sutun = hucreler(tr).indexOf(e.target);
+    if (sutun < 0) return;
+    const mal = e.target.matches('[data-mal]');
+    if (mal && (e.key === 'Enter' || e.key === ' ' || e.key === 'F4')) {
+      e.preventDefault();
+      if (e.key === 'Enter' && satirlar[satir].malzemeId) hucreyeGit(satir, 1);
+      else malzemeAc(satir);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (sutun + 1 < hucreler(tr).length) hucreyeGit(satir, sutun + 1);
+      else if (!hucreyeGit(satir + 1, 0)) $('[data-kaydet]', p.el)?.focus();
+      return;
+    }
+    if (e.target.tagName === 'SELECT' && !e.altKey) return; // açılır kutuda oklar değeri değiştirir
+    if (e.key === 'ArrowDown') { e.preventDefault(); hucreyeGit(satir + 1, sutun); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); hucreyeGit(satir - 1, sutun); }
+    if (mal && e.key === 'Delete' && satirlar[satir].malzemeId) { e.preventDefault(); $(`[data-sil="${satir}"]`, tbody)?.click(); hucreyeGit(Math.min(satir, satirlar.length - 1), 0); }
+  });
   const satirDegis = (e) => {
     const k = e.target.dataset.k;
     if (!k) return;
@@ -834,11 +932,53 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if ($('.sag-menu') && e.key === 'Escape') return $('.sag-menu').remove();
-  const yaziyor = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
-  if (!aktifListe || yaziyor) return;
-  if (e.key === 'Insert') { e.preventDefault(); aktifListe.ekle(); }
-  else if (e.key === 'Enter') { e.preventDefault(); aktifListe.degistir(); }
-  else if (e.key === 'Delete') { e.preventDefault(); aktifListe.sil(); }
+  // Alt + M: sol menüye geç · Alt + ← / → : sekmeler arasında geç
+  if (e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); return menuyeOdaklan(); }
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !document.activeElement?.closest('.yan')) {
+    e.preventDefault();
+    const i = acikSekmeler.indexOf(aktifSekme);
+    aktifSekme = acikSekmeler[(i + (e.key === 'ArrowRight' ? 1 : -1) + acikSekmeler.length) % acikSekmeler.length];
+    return ciz();
+  }
+  const odak = document.activeElement;
+  const yaziyor = ['INPUT', 'SELECT', 'TEXTAREA'].includes(odak?.tagName);
+  if (!aktifListe || yaziyor || odak?.closest('.yan, .acilir-liste, .sag-menu, .filtre')) return;
+  if (odak?.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return; // düğmenin kendi işi
+  if (e.key === 'Insert') { e.preventDefault(); aktifListe.ekle?.(); }
+  else if (e.key === 'Enter') { e.preventDefault(); aktifListe.degistir?.(); }
+  else if (e.key === 'Delete') { e.preventDefault(); aktifListe.sil?.(); }
   else if (e.key === 'ArrowDown') { e.preventDefault(); aktifListe.kaydir(1); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); aktifListe.kaydir(-1); }
+  else if (e.key === 'PageDown') { e.preventDefault(); aktifListe.kaydir(15); }
+  else if (e.key === 'PageUp') { e.preventDefault(); aktifListe.kaydir(-15); }
+  else if (e.key === 'Home') { e.preventDefault(); aktifListe.uc?.(false); }
+  else if (e.key === 'End') { e.preventDefault(); aktifListe.uc?.(true); }
+  else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); aktifListe.menu?.(); }
+  else if (e.key === 'F3' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f')) { if (aktifListe.ara) { e.preventDefault(); aktifListe.ara(); } }
 });
+
+/* ---------------- sol menüde ok tuşlarıyla gezinme ---------------- */
+function menuyeOdaklan() {
+  const yan = $('#yan');
+  document.body.classList.add('menu-acik');
+  ($('a.secili', yan)?.closest('.modul.acik') ? $('a.secili', yan) : $('.modul-baslik', yan))?.focus();
+}
+document.addEventListener('keydown', (e) => {
+  const yan = $('#yan');
+  if (!yan.contains(document.activeElement) || PENCERELER.length) return;
+  const ogeler = $$('.modul-baslik, a[data-sayfa]', yan).filter((x) => x.offsetParent !== null && (x.matches('.modul-baslik') || x.closest('.modul').classList.contains('acik')));
+  const i = ogeler.indexOf(document.activeElement);
+  const o = ogeler[i];
+  const baslik = o?.matches('.modul-baslik');
+  let islendi = true;
+  if (e.key === 'ArrowDown') ogeler[Math.min(ogeler.length - 1, i + 1)]?.focus();
+  else if (e.key === 'ArrowUp') ogeler[Math.max(0, i - 1)]?.focus();
+  else if (e.key === 'Home') ogeler[0]?.focus();
+  else if (e.key === 'End') ogeler[ogeler.length - 1]?.focus();
+  else if (e.key === 'ArrowRight' && baslik) { const m = o.parentElement; if (!m.classList.contains('acik')) { m.classList.add('acik'); acikModuller.add(m.dataset.modul); } else $('a[data-sayfa]', m)?.focus(); }
+  else if (e.key === 'ArrowLeft') { const m = o.closest('.modul'); if (baslik && m.classList.contains('acik')) { m.classList.remove('acik'); acikModuller.delete(m.dataset.modul); } else $('.modul-baslik', m).focus(); }
+  else if (e.key === 'Enter' || e.key === ' ') { o?.click(); if (!baslik) document.activeElement?.blur(); }
+  else if (e.key === 'Escape') { document.activeElement.blur(); document.body.classList.remove('menu-acik'); }
+  else islendi = false;
+  if (islendi) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);

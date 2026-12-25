@@ -67,6 +67,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .alt a:hover { background: #eaf0f6; }
 .alt a.secili { background: var(--menu-secili); border-left-color: var(--vurgu); }
+.modul-baslik:focus-visible, .alt a:focus-visible { outline: 2px solid var(--vurgu); outline-offset: -2px; background: #e3eefa; }
+.acilir-liste button:focus, .sag-menu button:focus { background: var(--satir-secili); outline: none; }
+.malzeme-sec:focus { outline: 2px solid #9cc4ec; border-color: var(--vurgu); }
+.dugme:focus-visible { outline: 2px solid #9cc4ec; outline-offset: 1px; }
 
 /* ---------- sekmeler ---------- */
 .sekmeler {
